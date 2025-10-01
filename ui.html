@@ -1,0 +1,236 @@
+<style>
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    margin: 0;
+    padding: 20px;
+    background: #f8f9fa;
+  }
+  
+  .container {
+    max-width: 360px;
+    margin: 0 auto;
+  }
+  
+  h2 {
+    color: #333;
+    margin: 0 0 20px 0;
+    font-size: 18px;
+    font-weight: 600;
+  }
+  
+  .description {
+    color: #666;
+    font-size: 14px;
+    line-height: 1.4;
+    margin-bottom: 20px;
+  }
+  
+  .scope-section {
+    margin-bottom: 20px;
+  }
+  
+  .scope-label {
+    display: block;
+    font-size: 14px;
+    font-weight: 500;
+    color: #333;
+    margin-bottom: 10px;
+  }
+  
+  .radio-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  
+  .radio-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  
+  .radio-option input[type="radio"] {
+    margin: 0;
+  }
+  
+  .radio-option label {
+    font-size: 14px;
+    color: #333;
+    cursor: pointer;
+  }
+  
+  .button-group {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+  }
+  
+  button {
+    flex: 1;
+    padding: 10px 16px;
+    border: none;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.2s;
+  }
+  
+  .primary-button {
+    background: #0066cc;
+    color: white;
+  }
+  
+  .primary-button:hover {
+    background: #0052a3;
+  }
+  
+  .primary-button:disabled {
+    background: #ccc;
+    cursor: not-allowed;
+  }
+  
+  .secondary-button {
+    background: #e9ecef;
+    color: #333;
+  }
+  
+  .secondary-button:hover {
+    background: #dee2e6;
+  }
+  
+  .progress {
+    display: none;
+    margin-top: 20px;
+    padding: 15px;
+    background: #e3f2fd;
+    border-radius: 6px;
+    border-left: 4px solid #2196f3;
+  }
+  
+  .progress-text {
+    font-size: 14px;
+    color: #1976d2;
+    margin: 0;
+  }
+  
+  .results {
+    display: none;
+    margin-top: 20px;
+    padding: 15px;
+    background: #e8f5e8;
+    border-radius: 6px;
+    border-left: 4px solid #4caf50;
+  }
+  
+  .results-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #2e7d32;
+    margin: 0 0 8px 0;
+  }
+  
+  .results-stats {
+    font-size: 13px;
+    color: #388e3c;
+    margin: 0;
+    line-height: 1.4;
+  }
+</style>
+
+<div class="container">
+  <h2>Recreate Missing Library Styles</h2>
+  
+  <div class="description">
+    This plugin will find styles from external libraries (that you don't have edit access to) and recreate them as local styles with the same names and visual properties.
+  </div>
+  
+  <div class="scope-section">
+    <span class="scope-label">Choose scope:</span>
+    <div class="radio-group">
+      <div class="radio-option">
+        <input type="radio" id="selection" name="scope" value="selection" checked>
+        <label for="selection">Current selection (or entire page if nothing selected)</label>
+      </div>
+      <div class="radio-option">
+        <input type="radio" id="document" name="scope" value="document">
+        <label for="document">Entire document</label>
+      </div>
+    </div>
+  </div>
+  
+  <div class="button-group">
+    <button id="recreate" class="primary-button">Recreate Styles</button>
+    <button id="cancel" class="secondary-button">Cancel</button>
+  </div>
+  
+  <div id="progress" class="progress">
+    <p class="progress-text">Processing nodes and recreating missing styles...</p>
+  </div>
+  
+  <div id="results" class="results">
+    <p class="results-title">Processing Complete!</p>
+    <p id="results-stats" class="results-stats"></p>
+  </div>
+</div>
+
+<script>
+  let isProcessing = false;
+
+  document.getElementById('recreate').onclick = () => {
+    if (isProcessing) return;
+    
+    const selectedScope = document.querySelector('input[name="scope"]:checked').value;
+    
+    // Show progress
+    isProcessing = true;
+    document.getElementById('recreate').disabled = true;
+    document.getElementById('progress').style.display = 'block';
+    document.getElementById('results').style.display = 'none';
+    
+    parent.postMessage({ 
+      pluginMessage: { 
+        type: 'recreate-styles', 
+        scope: selectedScope 
+      } 
+    }, '*');
+  };
+
+  document.getElementById('cancel').onclick = () => {
+    parent.postMessage({ pluginMessage: { type: 'cancel' } }, '*');
+  };
+
+  // Listen for messages from the plugin
+  window.onmessage = (event) => {
+    const msg = event.data.pluginMessage;
+    
+    if (msg.type === 'processing-complete') {
+      isProcessing = false;
+      document.getElementById('recreate').disabled = false;
+      document.getElementById('progress').style.display = 'none';
+      document.getElementById('results').style.display = 'block';
+      
+      const stats = msg.stats;
+      document.getElementById('results-stats').innerHTML = `
+        • Processed ${stats.nodesProcessed} nodes<br>
+        • Recreated ${stats.stylesRecreated} missing styles<br>
+        • Avoided ${stats.duplicatesAvoided} duplicates
+      `;
+    } else if (msg.type === 'processing-error') {
+      isProcessing = false;
+      document.getElementById('recreate').disabled = false;
+      document.getElementById('progress').style.display = 'none';
+      document.getElementById('results').style.display = 'block';
+      document.getElementById('results').style.background = '#ffebee';
+      document.getElementById('results').style.borderLeftColor = '#f44336';
+      
+      document.querySelector('.results-title').textContent = 'Processing Error';
+      document.querySelector('.results-title').style.color = '#c62828';
+      document.getElementById('results-stats').innerHTML = `
+        Error: ${msg.error}<br>
+        Please check the console for more details.
+      `;
+      document.getElementById('results-stats').style.color = '#d32f2f';
+    }
+  };
+</script>
